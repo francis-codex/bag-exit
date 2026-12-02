@@ -39,6 +39,12 @@
   footer { margin-top:36px; color:var(--dim); font-size:12px; line-height:1.7; }
   footer a { color:var(--fg); }
   .err { color:var(--bad); }
+  button.mini { padding:4px 10px; font-size:12px; border-radius:7px; background:transparent; color:var(--fg); border:1px solid var(--line); }
+  #limitwrap { color:var(--dim); font-size:13px; margin:0 0 12px; }
+  #limitwrap input { flex:none; width:64px; padding:4px 8px; font-size:13px; border-radius:7px; }
+  tr.planrow td { text-align:left; white-space:normal; background:var(--panel); color:var(--fg); font-size:14px; }
+  tr.planrow .up { color:var(--good); font-weight:650; }
+  tr.planrow small { color:var(--dim); display:block; margin-top:4px; }
 </style>
 </head>
 <body>
@@ -56,9 +62,10 @@
   <div id="out" hidden>
     <div id="headline"></div>
     <p id="bagsline"></p>
+    <p id="limitwrap">sell plan: keep each slice under <input id="limit" type="number" min="0.1" max="50" step="0.5" value="2" aria-label="max price impact per slice">% price impact</p>
     <div class="wrap">
     <table>
-      <thead><tr><th>token</th><th>mark value</th><th>exit value</th><th>haircut</th><th>grade</th><th>jupiter check</th><th>risk</th></tr></thead>
+      <thead><tr><th>token</th><th>mark value</th><th>exit value</th><th>haircut</th><th>grade</th><th>jupiter check</th><th>risk</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     </div>
@@ -67,7 +74,7 @@
   <footer>
     <b>mark value</b> = price × balance. <b>exit value</b> = USDC you'd get selling the whole holding now, simulated from onchain pool reserves (constant-product pools) or Jupiter's routed quote (everything else).
     The top 10 holdings get a live Jupiter check. The grade (A to D) is how much we trust the number; hover it to see why.<br>
-    Token data <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">powered by CoinGecko</a>. Quotes from Jupiter. Not financial advice.
+    Token data <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">powered by CoinGecko</a>. Quotes from Jupiter. <b>sell plan</b> = slices sized so each stays under your impact limit, spaced by how fast net buying refilled the pool over the last 24h. Assumes buyers keep coming; past flow is not a promise.<br>Not financial advice.
   </footer>
 </main>
 <script>
@@ -76,7 +83,27 @@ const $ = id => document.getElementById(id);
 const usd = n => n >= 1000 ? '$' + Math.round(n).toLocaleString('en-US') : '$' + n.toFixed(2);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
 const short = m => m === 'native' ? 'native SOL' : m.slice(0, 4) + '…' + m.slice(-4);
-let rows = [];
+let rows = [], plans = {}, lastSummary;
+const dur = s => s >= 86400 ? (s / 86400).toFixed(1) + ' days' : s >= 3600 ? (s / 3600).toFixed(1) + ' h' : Math.round(s / 60) + ' min';
+
+function planHtml(p) {
+  if (p.error) return `<span class="chk">${esc(p.error)}</span>`;
+  const up = p.upliftUsd > 0 ? `<span class="up">+${usd(p.upliftUsd)} (+${p.upliftPct.toFixed(1)}%)</span>` : 'no gain over selling now';
+  return `sell in <b>${p.slices} × ${usd(p.sliceUsd)}</b> every <b>${dur(p.intervalSec)}</b> (each ≤ ${p.sliceImpactPct.toFixed(2)}% impact), done in ${dur(p.totalHours * 3600)}: ` +
+    `<b>${usd(p.planUsd)}</b> vs ${usd(p.sellAllUsd)} selling it all now. ${up}` +
+    (p.flags.length ? `<small>${p.flags.map(esc).join(' · ')}</small>` : '');
+}
+
+async function plan(mint) {
+  const r = rows.find(x => x.mint === mint); if (!r) return;
+  plans[mint] = '<span class="chk">planning…</span>'; render(lastSummary);
+  try {
+    const res = await fetch(`/api/plan?mint=${encodeURIComponent(mint)}&amount=${r.amount}&limit=${encodeURIComponent($('limit').value || 2)}`);
+    plans[mint] = planHtml(await res.json());
+  } catch { plans[mint] = '<span class="err">plan failed</span>'; }
+  render(lastSummary);
+}
+document.addEventListener('click', e => { const m = e.target.closest?.('[data-plan]')?.dataset.plan; if (m) plan(m); });
 
 function checkCell(r) {
   if (r.method === 'cash') return '<span class="chk">cash</span>';
@@ -87,6 +114,8 @@ function checkCell(r) {
 }
 
 function render(summary) {
+  if (summary) lastSummary = summary;
+  summary = lastSummary;
   rows.sort((a, b) => b.markUsd - a.markUsd);
   $('rows').innerHTML = rows.map(r => `<tr>
     <td class="sym">${esc(r.symbol)}<small>${short(r.mint)}</small></td>
@@ -96,7 +125,8 @@ function render(summary) {
     <td><span class="g g${r.grade}" title="${esc(r.gradeReasons.join('\n') || 'no deductions')}">${r.grade}</span></td>
     <td>${checkCell(r)}</td>
     <td><span class="band b-${r.risk.band}" title="${esc(r.risk.reasons.join('\n') || 'nothing flagged')}">${r.risk.band}</span></td>
-  </tr>`).join('');
+    <td>${r.method === 'local-cp' || r.method === 'routed-quote' ? `<button class="mini" data-plan="${esc(r.mint)}">plan</button>` : ''}</td>
+  </tr>${plans[r.mint] ? `<tr class="planrow"><td colspan="8">${plans[r.mint]}</td></tr>` : ''}`).join('');
   const mark = rows.reduce((a, r) => a + r.markUsd, 0), exit = rows.reduce((a, r) => a + r.exitUsd, 0);
   $('headline').innerHTML = `your ${usd(mark)} portfolio sells for <span class="exit">${usd(exit)}</span> right now.`;
   const bags = rows.filter(r => r.method !== 'cash');
@@ -107,7 +137,7 @@ function render(summary) {
 }
 
 async function run(address) {
-  rows = []; $('rows').innerHTML = ''; $('out').hidden = true;
+  rows = []; plans = {}; lastSummary = undefined; $('rows').innerHTML = ''; $('out').hidden = true;
   $('go').disabled = $('sample').disabled = true;
   $('status').textContent = 'reading wallet…';
   history.replaceState(null, '', '?address=' + encodeURIComponent(address));
