@@ -101,7 +101,7 @@ function planHtml(p) {
 }
 
 // ---- 3b-ii: run the plan as a Jupiter Trigger v2 DCA order. Wallet Standard, no libraries. ----
-const USDC = 'EPjFWvd5wAfrhvChHg1XoDdKoXXp3zxTZ1nhQe9xkYTL';
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 let pending = {}, wallet = null, account = null, auth = null;
 function runHtml(p) {
   if (!p.dca) return p.dcaError ? `<small>can't run as dca: ${esc(p.dcaError)}</small>` : '';
