@@ -1,0 +1,19 @@
+{
+  "name": "exitvalue",
+  "version": "0.1.0",
+  "description": "What a Solana token actually sells for: net proceeds, price impact and a confidence grade, from onchain reserves and Jupiter quotes.",
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "live": "node test/live.ts",
+    "calibrate": "node calib/calibrate.ts",
+    "backtest": "node calib/backtest.ts",
+    "gate": "node calib/gate.ts",
+    "ci": "node --test test/*.test.ts && node calib/calibrate.ts && node calib/gate.ts"
+  },
+  "license": "MIT"
+}

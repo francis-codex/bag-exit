@@ -1,0 +1,52 @@
+# bag exit
+
+what your solana bags actually sell for, and a plan to sell them without wrecking the price.
+
+paste a wallet. bag exit prices every long-tail holding at what it would really clear for right now, not the mark. then it builds a sell plan per token (slices under an impact limit, spaced so the pool refills) and runs it from your own wallet as a jupiter dca order. you sign everything. nothing is held.
+
+sample wallet, 2 dec 2026: $25,221 on paper, $17,867 real, -29% if sold all at once. the plan for one bag beat sell-all by +72%.
+
+## what it does
+
+1. **scan** `/api/scan?address=` streams one row per holding: mark value, exit value, haircut, price impact, a confidence grade (a-d) and a risk band.
+2. **plan** `/api/plan?mint=&amount=&limit=` splits a bag into slices that each stay under the impact limit, spaces them by how fast the pool refills, and shows the uplift against selling everything now.
+3. **run** the page turns the plan into a jupiter trigger v2 dca order. your wallet signs the deposit and the order. active orders list and cancel from the same page.
+4. **share** a signed card (`/s?t=`) with your paper-vs-real number. bag numbers only, no address, tamper-proof.
+
+## how the coingecko api is used
+
+all calls are server-side, key never leaves the server, output is our computed numbers only.
+
+| endpoint | used for |
+|---|---|
+| `onchain/wallets/{address}/balances` | the holdings list for a wallet |
+| `onchain/networks/solana/tokens/{mint}/pools` | the deepest pools per token, where exit value is computed |
+| `onchain/networks/solana/tokens/{mint}/info` | token metadata and risk inputs (risk band) |
+| `onchain/networks/solana/pools/{pool}/trades` | 24h flow per pool, which sets how fast a pool refills between slices |
+| `onchain/networks/solana/pools/{pool}/ohlcv/day` | daily closes for the volatility side of the risk band |
+
+## how solana is used
+
+- **onchain reserves** via `getMultipleAccounts`: pool vaults and mint accounts are read straight from chain, so exit value on constant-product pools (pump.fun, pumpswap, raydium cp) is exact math on live reserves, fees included.
+- **jupiter quotes** (`swap/v1`, `price/v3`) for routed tokens and as a live cross-check on the local math (median gap 0.000% on cp pools).
+- **jupiter trigger v2 dca** for execution: auth by wallet signature, deposit to a jupiter vault, dca order, cancel. a server proxy forwards only allowlisted paths.
+- mints with transfer fees or transfer hooks are refused, slice sizes respect jupiter's $10 minimum.
+
+## run it
+
+```
+node >= 24
+export CG_KEY=... SOLANA_RPC=... CARD_SECRET=$(openssl rand -hex 32)
+npm i && npm run dev        # http://localhost:8787
+npm test
+```
+
+`JUP_API_KEY` is optional (keyless jupiter works at lower rate limits).
+
+## layout
+
+- `api/` scan, plan, jup proxy, card, share handlers (vercel functions, same code runs under `server.ts` locally)
+- `lib/` sell plan, dca params, risk band, live checks, signed share tokens
+- `vendor/exitvalue/` the exit-value engine (reserves math, pool picks, grade), vendored from the longtail engine at the commit in `VERSION`
+
+mit license.

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "functions": {
+    "api/scan.ts": { "maxDuration": 60 },
+    "api/plan.ts": { "maxDuration": 30 },
+    "api/card.ts": { "maxDuration": 15, "includeFiles": "assets/**" }
+  },
+  "rewrites": [
+    { "source": "/s", "destination": "/api/share" },
+    { "source": "/api/jup/:path*", "destination": "/api/jup" }
+  ]
+}

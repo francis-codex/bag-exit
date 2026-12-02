@@ -16,5 +16,8 @@
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
     "satori": "^0.64.3"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
   }
 }
