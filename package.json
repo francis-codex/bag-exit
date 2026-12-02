@@ -1,0 +1,14 @@
+{
+  "name": "bag-exit",
+  "version": "0.1.0",
+  "description": "What your Solana bags actually sell for, and a plan to sell them without wrecking the price.",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev": "node server.ts",
+    "test": "node --test test/*.test.ts",
+    "test:live": "LIVE=1 node --test test/*.test.ts"
+  },
+  "license": "MIT"
+}
