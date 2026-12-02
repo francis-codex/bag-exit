@@ -66,6 +66,7 @@
   <div id="out" hidden>
     <div id="headline"></div>
     <p id="bagsline"></p>
+    <p id="sharewrap" hidden><button id="share" class="mini">share my exit card</button> <span class="chk" id="sharemsg"></span></p>
     <p id="limitwrap">sell plan: keep each slice under <input id="limit" type="number" min="0.1" max="50" step="0.5" value="2" aria-label="max price impact per slice">% price impact</p>
     <div class="wrap">
     <table>
@@ -89,7 +90,7 @@ const $ = id => document.getElementById(id);
 const usd = n => n >= 1000 ? '$' + Math.round(n).toLocaleString('en-US') : '$' + n.toFixed(2);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
 const short = m => m === 'native' ? 'native SOL' : m.slice(0, 4) + '…' + m.slice(-4);
-let rows = [], plans = {}, lastSummary;
+let rows = [], plans = {}, lastSummary, shareToken = null;
 const dur = s => s >= 86400 ? (s / 86400).toFixed(1) + ' days' : s >= 3600 ? (s / 3600).toFixed(1) + ' h' : Math.round(s / 60) + ' min';
 
 function planHtml(p) {
@@ -242,7 +243,7 @@ function render(summary) {
 }
 
 async function run(address) {
-  rows = []; plans = {}; lastSummary = undefined; $('rows').innerHTML = ''; $('out').hidden = true;
+  rows = []; plans = {}; lastSummary = undefined; shareToken = null; $('sharewrap').hidden = true; $('rows').innerHTML = ''; $('out').hidden = true;
   $('go').disabled = $('sample').disabled = true;
   $('status').textContent = 'reading wallet…';
   history.replaceState(null, '', '?address=' + encodeURIComponent(address));
@@ -258,7 +259,7 @@ async function run(address) {
         const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
         if (m.type === 'start') { total = m.holdings; if (!total) { $('status').textContent = 'no priced holdings in this wallet.'; } }
         if (m.type === 'row') { rows.push(m.row); $('out').hidden = false; render(); $('status').textContent = `pricing ${rows.length} of ${total}…`; }
-        if (m.type === 'done') { render(m.summary); $('status').textContent = `${rows.length} holdings priced in ${((Date.now() - t0) / 1000).toFixed(0)}s.`; }
+        if (m.type === 'done') { render(m.summary); shareToken = m.share; $('sharewrap').hidden = !m.share; $('status').textContent = `${rows.length} holdings priced in ${((Date.now() - t0) / 1000).toFixed(0)}s.`; }
         if (m.type === 'error') throw new Error(m.error);
       }
     }
@@ -267,6 +268,13 @@ async function run(address) {
 }
 
 $('f').onsubmit = e => { e.preventDefault(); const a = $('addr').value.trim(); if (a) run(a); };
+$('share').onclick = async () => {
+  if (!shareToken) return;
+  const url = location.origin + '/s?t=' + encodeURIComponent(shareToken);
+  try { await navigator.clipboard.writeText(url); $('sharemsg').textContent = 'link copied'; } catch { $('sharemsg').textContent = url; }
+  const text = 'what my solana bags actually sell for 👇';
+  window.open('https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(url), '_blank', 'noopener');
+};
 $('sample').onclick = () => { $('addr').value = SAMPLE; run(SAMPLE); };
 const q = new URLSearchParams(location.search).get('address');
 if (q) { $('addr').value = q; run(q); }

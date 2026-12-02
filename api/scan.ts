@@ -2,6 +2,7 @@
 // Streams NDJSON: one `start` line, one `row` per holding as it is priced, then `done` with the headline.
 // Output is our computed numbers only (exit value, haircut, grade, risk band). No raw CoinGecko fields.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { signShare } from '../lib/share.ts';
 import { walletBalances, prewarmPrices, tokenRisk, mintInfo, dailyCloses, USDC } from '../vendor/exitvalue/src/index.ts';
 import { exitFor, LIVE_CHECKS } from '../lib/check.ts';
 import { riskBand, type Risk } from '../lib/risk.ts';
@@ -99,8 +100,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' });
   const line = (o: unknown) => res.write(JSON.stringify(o) + '\n');
   try {
-    const { summary } = await scan(address, r => line({ type: 'row', row: r }), (n, skipped) => line({ type: 'start', address, holdings: n, skipped }));
-    line({ type: 'done', summary });
+    const { rows, summary } = await scan(address, r => line({ type: 'row', row: r }), (n, skipped) => line({ type: 'start', address, holdings: n, skipped }));
+    const bags = rows.filter(r => r.method !== 'cash');
+    const share = bags.length ? signShare({ m: bags.reduce((a, r) => a + r.markUsd, 0), e: bags.reduce((a, r) => a + r.exitUsd, 0), n: bags.length, t: Date.now() / 1000 }) : null;
+    line({ type: 'done', summary, share });
   } catch (e) {
     line({ type: 'error', error: String((e as Error).message ?? e).replace(/coingecko \d+.*/, 'wallet lookup failed') });
   }
