@@ -1,14 +1,15 @@
 // GET /api/plan?mint=<mint>&amount=<tokens>&limit=<max impact % per slice, default 2>
 // Returns our computed sell plan only: slices, spacing, proceeds, uplift. No raw CoinGecko fields.
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { readPool, probeFee, usdPrice, poolFlow24h, USDC } from '../vendor/exitvalue/src/index.ts';
+import { readPool, probeFee, usdPrice, poolFlow24h, mintInfo, USDC } from '../vendor/exitvalue/src/index.ts';
 import { exitFor } from '../lib/check.ts';
 import { buildPlan, virtualPool } from '../lib/plan.ts';
 import { isAddress } from './scan.ts';
+import { dcaParams, type Dca } from '../lib/dca.ts';
 
 export type PlanOut = ReturnType<typeof buildPlan> & {
   mint: string; amount: number; limitPct: number; method: string; exitNowUsd: number;
-  dca: { orderCount: number; intervalSeconds: number } | null;
+  dca: Dca | null; dcaError?: string;
 };
 
 export async function plan(mint: string, amount: number, limitPct = 2) {
@@ -33,8 +34,15 @@ export async function plan(mint: string, amount: number, limitPct = 2) {
     ...base, ...p, planUsd, sellAllUsd: base.exitNowUsd, upliftUsd,
     upliftPct: e.netUsd > 0 ? Math.round((upliftUsd / e.netUsd) * 1e4) / 100 : 0,
     flags: e.method === 'routed-quote' ? p.flags.concat('routed token: pool depth fitted to the Jupiter quote') : p.flags,
-    dca: { orderCount: p.slices, intervalSeconds: p.intervalSec },
+    ...(await dcaFor(mint, amount, e.markUsd, p.slices, p.intervalSec)),
   };
+}
+
+async function dcaFor(mint: string, amount: number, markUsd: number, slices: number, intervalSec: number) {
+  const [mi] = await mintInfo([mint]);
+  if (!mi) return { dca: null, dcaError: 'mint not found' };
+  const d = dcaParams({ amount, decimals: mi.decimals, markUsd, slices, intervalSec, transferFeeBps: mi.transferFeeBps, unsafe: mi.unsafe });
+  return 'error' in d ? { dca: null, dcaError: d.error } : { dca: d };
 }
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {

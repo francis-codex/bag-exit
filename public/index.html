@@ -45,12 +45,16 @@
   tr.planrow td { text-align:left; white-space:normal; background:var(--panel); color:var(--fg); font-size:14px; }
   tr.planrow .up { color:var(--good); font-weight:650; }
   tr.planrow small { color:var(--dim); display:block; margin-top:4px; }
+  .run { margin-top:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .run button { padding:6px 12px; font-size:13px; border-radius:8px; }
+  #orders { margin-top:28px; } #orders h2 { font-size:16px; margin:0 0 8px; }
+  #orders li { margin:6px 0; font-size:14px; } #orders ul { padding-left:18px; }
 </style>
 </head>
 <body>
 <main>
   <h1>bag exit</h1>
-  <p class="sub">what your solana bags actually sell for, right now. paste any public address. no wallet connect, no money.</p>
+  <p class="sub">what your solana bags actually sell for, right now. paste any public address. scanning needs no wallet; connect one only to run a sell plan.</p>
 
   <form id="f">
     <input id="addr" placeholder="solana wallet address" autocomplete="off" spellcheck="false" aria-label="solana wallet address">
@@ -71,10 +75,12 @@
     </div>
   </div>
 
+  <div id="orders" hidden><h2>your active sell plans (jupiter dca)</h2><ul id="olist"></ul></div>
+
   <footer>
     <b>mark value</b> = price × balance. <b>exit value</b> = USDC you'd get selling the whole holding now, simulated from onchain pool reserves (constant-product pools) or Jupiter's routed quote (everything else).
     The top 10 holdings get a live Jupiter check. The grade (A to D) is how much we trust the number; hover it to see why.<br>
-    Token data <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">powered by CoinGecko</a>. Quotes from Jupiter. <b>sell plan</b> = slices sized so each stays under your impact limit, spaced by how fast net buying refilled the pool over the last 24h. Assumes buyers keep coming; past flow is not a promise.<br>Not financial advice.
+    Token data <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">powered by CoinGecko</a>. Quotes from Jupiter. <b>sell plan</b> = slices sized so each stays under your impact limit, spaced by how fast net buying refilled the pool over the last 24h. Assumes buyers keep coming; past flow is not a promise. <b>run plan</b> places a Jupiter DCA order from your own wallet: you sign every step, Jupiter's keeper sells each round, and you can cancel any time to get the unsold rest back. No fee from us.<br>Not financial advice.
   </footer>
 </main>
 <script>
@@ -91,8 +97,107 @@ function planHtml(p) {
   const up = p.upliftUsd > 0 ? `<span class="up">+${usd(p.upliftUsd)} (+${p.upliftPct.toFixed(1)}%)</span>` : 'no gain over selling now';
   return `sell in <b>${p.slices} × ${usd(p.sliceUsd)}</b> every <b>${dur(p.intervalSec)}</b> (each ≤ ${p.sliceImpactPct.toFixed(2)}% impact), done in ${dur(p.totalHours * 3600)}: ` +
     `<b>${usd(p.planUsd)}</b> vs ${usd(p.sellAllUsd)} selling it all now. ${up}` +
-    (p.flags.length ? `<small>${p.flags.map(esc).join(' · ')}</small>` : '');
+    (p.flags.length ? `<small>${p.flags.map(esc).join(' · ')}</small>` : '') + runHtml(p);
 }
+
+// ---- 3b-ii: run the plan as a Jupiter Trigger v2 DCA order. Wallet Standard, no libraries. ----
+const USDC = 'EPjFWvd5wAfrhvChHg1XoDdKoXXp3zxTZ1nhQe9xkYTL';
+let pending = {}, wallet = null, account = null, auth = null;
+function runHtml(p) {
+  if (!p.dca) return p.dcaError ? `<small>can't run as dca: ${esc(p.dcaError)}</small>` : '';
+  pending[p.mint] = p;
+  const d = p.dca, note = d.clamped ? ` (adjusted to Jupiter's $10 round minimum)` : '';
+  return `<div class="run"><button data-run="${esc(p.mint)}">run plan: ${d.orderCount} rounds every ${dur(d.intervalSeconds)}${note}</button><span class="chk" id="rs-${esc(p.mint)}"></span></div>`;
+}
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function b58(bytes) {
+  let n = 0n; for (const b of bytes) n = n * 256n + BigInt(b);
+  let s = ''; while (n > 0n) { s = B58[Number(n % 58n)] + s; n /= 58n; }
+  for (const b of bytes) { if (b) break; s = '1' + s; } return s;
+}
+const fromB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const toB64 = u => { let s = ''; for (const b of u) s += String.fromCharCode(b); return btoa(s); };
+
+function findWallet() {
+  const found = [], api = { register: (...w) => { found.push(...w); return () => {}; } };
+  window.addEventListener('wallet-standard:register-wallet', e => { try { e.detail(api); } catch {} });
+  window.dispatchEvent(new CustomEvent('wallet-standard:app-ready', { detail: api }));
+  return found.find(w => w.features['solana:signTransaction'] && w.features['solana:signMessage'] && w.chains.some(c => c === 'solana:mainnet'));
+}
+async function jup(path, body, method = body ? 'POST' : 'GET') {
+  const headers = { 'content-type': 'application/json' };
+  if (auth) headers.authorization = 'Bearer ' + auth.accessToken;
+  const r = await fetch('/api/jup/' + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error?.message || j.message || j.error || `jupiter ${r.status}`);
+  return j;
+}
+async function signTx(b64) {
+  const [o] = await wallet.features['solana:signTransaction'].signTransaction({ account, chain: 'solana:mainnet', transaction: fromB64(b64) });
+  return toB64(o.signedTransaction);
+}
+async function connect() {
+  if (account && auth && Date.now() < auth.exp) return;
+  wallet ??= findWallet();
+  if (!wallet) throw new Error('no solana wallet found: install phantom, solflare or backpack');
+  if (!account) {
+    const { accounts } = await wallet.features['standard:connect'].connect();
+    account = accounts[0]; if (!account) throw new Error('wallet gave no account');
+  }
+  auth = null;
+  const { challenge } = await jup('auth/challenge', { walletPubkey: account.address, type: 'message' });
+  const [sig] = await wallet.features['solana:signMessage'].signMessage({ account, message: new TextEncoder().encode(challenge) });
+  const v = await jup('auth/verify', { type: 'message', walletPubkey: account.address, signature: b58(sig.signature), authMode: 'access_refresh' });
+  auth = { accessToken: v.accessToken, exp: Date.now() + 14 * 60_000 };
+  try { await jup('vault'); } catch { await jup('vault/register'); }
+}
+async function runPlan(mint) {
+  const p = pending[mint], st = $('rs-' + mint), say = t => { if (st) st.textContent = t; };
+  const r = rows.find(x => x.mint === mint);
+  if (!p || !r) return;
+  const d = p.dca;
+  if (!confirm(`sell ${r.amount.toLocaleString('en-US')} ${r.symbol} in ${d.orderCount} rounds of ~${usd(d.roundUsd)}, one every ${dur(d.intervalSeconds)}?\nyou'll sign a sign-in message, then the deposit.`)) return;
+  try {
+    say('connecting wallet…'); await connect();
+    if ($('addr').value.trim() !== account.address) throw new Error('connected wallet is not the scanned wallet');
+    say('preparing deposit…');
+    const c = await jup('deposit/craft', { inputMint: mint, outputMint: USDC, userAddress: account.address, amount: d.inputAmount, orderType: 'dca' });
+    say('sign the deposit in your wallet…');
+    const signed = await signTx(c.transaction);
+    say('placing order…');
+    const o = await jup('orders/dca', { depositRequestId: c.requestId, depositSignedTx: signed, userPubkey: account.address,
+      inputMint: mint, outputMint: USDC, inputAmount: d.inputAmount, orderCount: d.orderCount, intervalSeconds: d.intervalSeconds });
+    say(`live ✓ order ${o.id.slice(0, 8)}…`);
+    loadOrders();
+  } catch (e) { say(''); if (st) st.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+async function loadOrders() {
+  try {
+    const j = await jup('orders/history/dca?state=active&limit=10');
+    const list = j.orders ?? j.data ?? (Array.isArray(j) ? j : []);
+    $('orders').hidden = false;
+    $('olist').innerHTML = list.length ? list.map(o => `<li>${esc(short(o.inputMint ?? ''))} → USDC · ${esc(o.displayState ?? o.state ?? '')} · ${o.roundsFilled ?? 0}/${o.orderCount ?? '?'} rounds` +
+      (o.nextFillAt ? ` · next ${esc(new Date(o.nextFillAt).toLocaleString())}` : '') +
+      ` <button class="mini" data-cancel="${esc(o.id)}">cancel</button> <span class="chk" id="cs-${esc(o.id)}"></span></li>`).join('') : '<li class="chk">none</li>';
+  } catch (e) { $('orders').hidden = false; $('olist').innerHTML = `<li class="err">${esc(e.message)}</li>`; }
+}
+async function cancelOrder(id) {
+  const st = $('cs-' + id);
+  if (!confirm('cancel this plan? filled rounds stay sold; the unsold rest comes back to your wallet.')) return;
+  try {
+    await connect();
+    if (st) st.textContent = 'sign the cancel…';
+    const c = await jup('orders/dca/cancel/' + encodeURIComponent(id), {});
+    const signed = await signTx(c.transaction);
+    await jup('orders/dca/confirm-cancel/' + encodeURIComponent(id), { signedTransaction: signed, cancelRequestId: c.requestId });
+    loadOrders();
+  } catch (e) { if (st) st.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest?.('[data-run],[data-cancel]'); if (!t) return;
+  t.disabled = true;
+  (t.dataset.run ? runPlan(t.dataset.run) : cancelOrder(t.dataset.cancel)).finally(() => { t.disabled = false; });
+});
 
 async function plan(mint) {
   const r = rows.find(x => x.mint === mint); if (!r) return;
