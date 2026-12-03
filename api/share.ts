@@ -9,7 +9,7 @@ export function sharePage(origin: string, token: string | null): string {
   const img = `${origin}/api/card${d && token ? '?t=' + encodeURIComponent(token) : ''}`;
   const title = d ? c.big : 'bag exit';
   const desc = d ? `${c.sub}. what do your solana bags actually sell for?` : 'what your solana bags actually sell for, right now.';
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
 <meta property="og:image" content="${esc(img)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(desc)}"><meta name="twitter:image" content="${esc(img)}">
