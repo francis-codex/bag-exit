@@ -11,13 +11,13 @@ const h = (type: string, style: Record<string, unknown>, children?: unknown) => 
 export async function renderCard(token: string | null): Promise<Buffer> {
   const c = cardText(readShare(token));
   const tree = h('div', { width: 1200, height: 630, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
-    background: '#0b0c0e', color: '#e8e9ec', padding: '72px 80px', fontSize: 32 }, [
-    h('div', { display: 'flex', color: '#8b909a', fontSize: 34 }, c.top),
+    background: '#fafaf9', color: '#0c0c0b', padding: '72px 80px', fontSize: 32 }, [
+    h('div', { display: 'flex', color: '#62615d', fontSize: 34 }, c.top),
     h('div', { display: 'flex', flexDirection: 'column' }, [
       h('div', { display: 'flex', fontSize: 72, letterSpacing: '-0.02em', lineHeight: 1.1 }, c.big),
-      h('div', { display: 'flex', marginTop: 24, fontSize: 44, color: 'cut' in c && (c.cut ?? 0) >= 20 ? '#f2555a' : '#f5b942' }, c.sub),
+      h('div', { display: 'flex', marginTop: 24, fontSize: 44, color: 'cut' in c && (c.cut ?? 0) >= 20 ? '#e5484d' : '#0c0c0b' }, c.sub),
     ]),
-    h('div', { display: 'flex', color: '#8b909a', fontSize: 28 }, 'bag exit · check yours  ·  data: coingecko · quotes: jupiter'),
+    h('div', { display: 'flex', color: '#62615d', fontSize: 28 }, 'bag exit · check yours  ·  data: coingecko · quotes: jupiter'),
   ]);
   const svg = await satori(tree as any, { width: 1200, height: 630, fonts: [{ name: 'Geist', data: FONT, weight: 400, style: 'normal' }] });
   return Buffer.from(new Resvg(svg, { fitTo: { mode: 'width', value: 1200 } }).render().asPng());

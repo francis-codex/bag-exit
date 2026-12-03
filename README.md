@@ -30,6 +30,7 @@ all calls are server-side, key never leaves the server, output is our computed n
 - **onchain reserves** via `getMultipleAccounts`: pool vaults and mint accounts are read straight from chain, so exit value on constant-product pools (pump.fun, pumpswap, raydium cp) is exact math on live reserves, fees included.
 - **jupiter quotes** (`swap/v1`, `price/v3`) for routed tokens and as a live cross-check on the local math (median gap 0.000% on cp pools).
 - **jupiter trigger v2 dca** for execution: auth by wallet signature, deposit to a jupiter vault, dca order, cancel. a server proxy forwards only allowlisted paths.
+- **solana foundation token registry** ([tokens.xyz](https://www.tokens.xyz/)): one batch call per scan says which holdings are registered, then `risk-summary` for those gives a grade and any live advisory. a hacked, depegged or blocked coin is pushed to extreme risk. `TOKENS_API_KEY` lives in `~/.config/longtail/.env` or the vercel env, never in the repo.
 - mints with transfer fees or transfer hooks are refused, slice sizes respect jupiter's $10 minimum.
 
 ## run it

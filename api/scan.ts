@@ -6,6 +6,7 @@ import { signShare } from '../lib/share.ts';
 import { walletBalances, prewarmPrices, tokenRisk, mintInfo, dailyCloses, USDC } from '../vendor/exitvalue/src/index.ts';
 import { exitFor, LIVE_CHECKS } from '../lib/check.ts';
 import { riskBand, type Risk } from '../lib/risk.ts';
+import { registry, cleanAdvisory, type Registry } from '../lib/registry.ts';
 
 export const SAMPLE_WALLET = '4YsjqttH2XRzeniQviMLJHHcZaBiP1SxsnaJ88VxY4qj';
 export const MAX_HOLDINGS = 20;
@@ -21,11 +22,20 @@ export type Row = {
   grade: 'A' | 'B' | 'C' | 'D'; gradeReasons: string[];
   checked: boolean; jupiterGapPct: number | null;
   risk: Risk;
+  registry?: Registry | null;   // Solana Foundation token registry (tokens.xyz); null = not checked
 };
 export type Summary = { markUsd: number; exitUsd: number; haircutPct: number; holdings: number; noRoute: number; skipped: number };
 
 const num = (x: number, d = 2) => (Number.isFinite(x) ? Math.round(x * 10 ** d) / 10 ** d : 0);
 const clampPct = (x: number) => num(Math.min(100, Math.max(0, x)));
+
+// A registry warning (hacked, depegged, blocked) outranks our own risk read.
+export function withRegistry(r: Row, reg: Registry | undefined): Row {
+  if (!reg) return { ...r, registry: null };
+  const a = reg.advisory;
+  if (!a || a.status === 'caution') return { ...r, registry: reg, risk: a ? { ...r.risk, reasons: [`registry caution: ${a.reason}`, ...r.risk.reasons] } : r.risk };
+  return { ...r, registry: reg, risk: { band: 'extreme', reasons: [`registry ${a.status}: ${a.reason}`, ...r.risk.reasons] } };
+}
 
 // The only shape that leaves the server. Every field is set explicitly, so nothing upstream leaks through.
 export function toRow(r: Row): Row {
@@ -36,6 +46,8 @@ export function toRow(r: Row): Row {
     method: r.method, grade: r.grade, gradeReasons: r.gradeReasons.slice(0, 6),
     checked: r.checked, jupiterGapPct: r.jupiterGapPct == null ? null : num(r.jupiterGapPct),
     risk: { band: r.risk.band, reasons: r.risk.reasons.slice(0, 4) },
+    registry: r.registry ? { listed: !!r.registry.listed, grade: r.registry.grade ?? null,
+      score: Number.isFinite(r.registry.score) ? r.registry.score : null, advisory: cleanAdvisory(r.registry.advisory) } : null,
   };
 }
 
@@ -78,13 +90,17 @@ export async function scan(address: string, onRow: (r: Row) => void = () => {}, 
   const picked = all.slice(0, MAX_HOLDINGS);
   const skipped = all.length - picked.length;
   onStart(picked.length, skipped);
-  await prewarmPrices(picked.filter(h => !CASH.has(h.mint)).map(h => h.mint).concat(WSOL));
+  const [, reg] = await Promise.all([
+    prewarmPrices(picked.filter(h => !CASH.has(h.mint)).map(h => h.mint).concat(WSOL)),
+    registry(picked.map(h => (h.mint === 'native' ? WSOL : h.mint))).catch(() => new Map<string, Registry>()),
+  ]);
   const rows: Row[] = [];
   let next = 0;
   const worker = async () => {
     while (next < picked.length) {
       const i = next++;
-      const row = toRow(await priceOne(picked[i], i));
+      const h = picked[i];
+      const row = toRow(withRegistry(await priceOne(h, i), reg.get(h.mint === 'native' ? WSOL : h.mint)));
       rows.push(row); onRow(row);
     }
   };
