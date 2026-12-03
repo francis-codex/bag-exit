@@ -6,6 +6,18 @@ paste a wallet. bag exit prices every long-tail holding at what it would really 
 
 sample wallet, 2 dec 2026: $25,221 on paper, $17,867 real, -29% if sold all at once. the plan for one bag beat sell-all by +72%.
 
+![home](docs/1-home.png)
+![scan: paper vs real per holding](docs/2-scan.png)
+![sell plan: slices under the impact limit](docs/3-plan.png)
+
+## live
+
+[bag-exit.seedlesslabs.xyz](https://bag-exit.seedlesslabs.xyz), tap "try a sample wallet", no wallet or key needed to look.
+
+## what is new (long tail hackathon)
+
+all of it. first commit 2 dec 2026, inside the 1-15 dec build window. the exit-value math in `vendor/exitvalue/` is our own engine, also written in the window, and shared with the sister entry [exit-value index](https://github.com/seedless-labs/exit-index) (analytics track).
+
 ## what it does
 
 1. **scan** `/api/scan?address=` streams one row per holding: mark value, exit value, haircut, price impact, a confidence grade (a-d) and a risk band.
@@ -37,7 +49,8 @@ all calls are server-side, key never leaves the server, output is our computed n
 
 ```
 node >= 24
-export CG_KEY=... SOLANA_RPC=... CARD_SECRET=$(openssl rand -hex 32)
+cp .env.example .env        # fill CG_KEY, SOLANA_RPC, CARD_SECRET
+set -a; . ./.env; set +a
 npm i && npm run dev        # http://localhost:8787
 npm test
 ```
@@ -49,5 +62,7 @@ npm test
 - `api/` scan, plan, jup proxy, card, share handlers (vercel functions, same code runs under `server.ts` locally)
 - `lib/` sell plan, dca params, risk band, live checks, signed share tokens
 - `vendor/exitvalue/` the exit-value engine (reserves math, pool picks, grade), vendored from the longtail engine at the commit in `VERSION`
+
+data from [coingecko](https://www.coingecko.com/) (geckoterminal onchain api), credited on the page.
 
 mit license.
