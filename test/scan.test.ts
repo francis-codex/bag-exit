@@ -57,3 +57,15 @@ test('live: sample wallet scans in under 60s', { skip: !process.env.LIVE, timeou
   assert.ok(summary.exitUsd <= summary.markUsd);
   assert.ok(secs < 60, `took ${secs}s`);
 });
+
+test('registry advisory escalates risk and survives toRow', async () => {
+  const { withRegistry } = await import('../api/scan.ts');
+  const hit = toRow(withRegistry(base, { listed: true, grade: 'C', score: 40, advisory: { status: 'compromised', reason: 'mint key leaked' } }));
+  assert.equal(hit.risk.band, 'extreme');
+  assert.match(hit.risk.reasons[0], /registry compromised/);
+  assert.equal(hit.registry?.grade, 'C');
+  const none = toRow(withRegistry(base, undefined));
+  assert.equal(none.registry, null);
+  const bad = toRow({ ...base, registry: { listed: true, grade: null, score: null, advisory: { status: 'weird', reason: 'x' } as any } });
+  assert.equal(bad.registry?.advisory, null);
+});

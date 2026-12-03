@@ -88,6 +88,8 @@
   .hc { font-weight:500; }
   .g { display:inline-block; width:22px; line-height:20px; text-align:center; border:1px solid currentColor; border-radius:5px; font:500 11px var(--mono); cursor:help; }
   .gA { color:var(--bg); background:var(--fg); border-color:var(--fg); } .gB { color:var(--fg); } .gC { color:var(--faint); } .gD { color:var(--faint); border-style:dashed; }
+  .reg { font:400 12px var(--mono); white-space:nowrap; cursor:help; }
+  .reg.r-ok { color:var(--fg); } .reg.r-no, .reg.r-na { color:var(--faint); } .reg.r-warn { color:var(--hot); font-weight:600; }
   .band { font:400 12px var(--mono); color:var(--dim); cursor:help; display:inline-flex; align-items:center; gap:6px; }
   .band::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--line2); }
   .b-high::before { background:var(--fg); } .b-extreme { color:var(--hot); } .b-extreme::before { background:var(--hot); }
@@ -152,7 +154,7 @@
     </div>
     <div class="card"><div class="wrap">
     <table>
-      <thead><tr><th>token</th><th>mark value</th><th>exit value</th><th>haircut</th><th>grade</th><th>jupiter check</th><th>risk</th><th></th></tr></thead>
+      <thead><tr><th>token</th><th>mark value</th><th>exit value</th><th>haircut</th><th>grade</th><th>jupiter check</th><th>risk</th><th title="is this coin in the solana foundation's token registry (tokens.xyz)?">registry</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     </div></div>
@@ -166,7 +168,7 @@
       <div><dt><span>01</span>mark value</dt><dd>price × balance. what your wallet says you have.</dd></div>
       <div><dt><span>02</span>exit value</dt><dd>the usdc you'd actually get selling the whole holding now, from live pool reserves or a jupiter quote.</dd></div>
       <div><dt><span>03</span>haircut</dt><dd>the gap between the two. red means you'd lose 20% or more by selling in one go.</dd></div>
-      <div><dt><span>04</span>grade a–d</dt><dd>how far to trust the number. hover any grade to see why.</dd></div>
+      <div><dt><span>04</span>grade and registry</dt><dd>the grade (a–d) is how far to trust the number. registry shows if the solana foundation lists the coin, and flags any it marks as hacked or broken.</dd></div>
       <div><dt><span>05</span>sell plan</dt><dd>smaller slices that each stay under your impact limit, spaced by how fast buyers refilled the pool in the last 24h.</dd></div>
       <div><dt><span>06</span>run plan</dt><dd>a jupiter dca order from your own wallet. you sign, jupiter sells each round, cancel any time and keep the rest.</dd></div>
     </dl>
@@ -314,6 +316,15 @@ function checkCell(r) {
   return '<span class="chk" title="local maths only, outside the top 10">local</span>';
 }
 
+function regCell(r) {
+  const g = r.registry;
+  if (!g) return '<span class="reg r-na" title="registry not checked">·</span>';
+  const a = g.advisory;
+  if (a) return `<span class="reg r-warn" title="${esc('solana foundation registry: ' + a.status + '. ' + a.reason)}">${esc(a.status)}</span>`;
+  if (!g.listed) return '<span class="reg r-no" title="not in the solana foundation token registry. not proof of a scam, but no one has vouched for it">not listed</span>';
+  return `<span class="reg r-ok" title="${esc('listed in the solana foundation token registry' + (g.grade ? ', risk grade ' + g.grade + (g.score != null ? ' (' + g.score + '/100)' : '') : ''))}">listed${g.grade ? ' · ' + g.grade : ''}</span>`;
+}
+
 function render(summary) {
   if (summary) lastSummary = summary;
   summary = lastSummary;
@@ -326,8 +337,9 @@ function render(summary) {
     <td><span class="g g${r.grade}" title="${esc(r.gradeReasons.join('\n') || 'no deductions')}">${r.grade}</span></td>
     <td>${checkCell(r)}</td>
     <td><span class="band b-${r.risk.band}" title="${esc(r.risk.reasons.join('\n') || 'nothing flagged')}">${r.risk.band}</span></td>
+    <td>${regCell(r)}</td>
     <td>${r.method === 'local-cp' || r.method === 'routed-quote' ? `<button class="mini" data-plan="${esc(r.mint)}">plan</button>` : ''}</td>
-  </tr>${plans[r.mint] ? `<tr class="planrow"><td colspan="8">${plans[r.mint]}</td></tr>` : ''}`).join('');
+  </tr>${plans[r.mint] ? `<tr class="planrow"><td colspan="9">${plans[r.mint]}</td></tr>` : ''}`).join('');
   const mark = rows.reduce((a, r) => a + r.markUsd, 0), exit = rows.reduce((a, r) => a + r.exitUsd, 0);
   const cut = mark > 0 ? (1 - exit / mark) * 100 : 0;
   $('headline').innerHTML = `<span class="k">sells for, right now</span><span class="exit">${usd(exit)}</span><span class="was"><b>−${cut.toFixed(1)}%</b>marked at <s>${usd(mark)}</s></span><div class="meter"><i style="width:${mark > 0 ? Math.max(1, Math.min(100, exit / mark * 100)).toFixed(1) : 0}%"></i></div>`;
