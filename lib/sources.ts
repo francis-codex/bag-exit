@@ -5,9 +5,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 export type Source = { source: string; label: string; use: string; calls: number; endpoints: string[] };
 const META: Record<string, { label: string; use: string }> = {
-  coingecko: { label: 'CoinGecko onchain API', use: 'wallet balances, pools, reserves, trades, token info, daily closes' },
-  jupiter: { label: 'Jupiter', use: 'routed quotes (the accuracy check), swap transactions, prices' },
-  rpc: { label: 'Solana mainnet RPC', use: 'mint accounts, pool vault balances, transaction simulation' },
+  coingecko: { label: 'CoinGecko onchain API', use: 'onchain pool, token and wallet data (exact endpoints below)' },
+  jupiter: { label: 'Jupiter', use: 'routed quotes, the accuracy check against our maths' },
+  rpc: { label: 'Solana mainnet RPC', use: 'onchain accounts read directly (exact methods below)' },
   tokensxyz: { label: 'tokens.xyz registry', use: 'solana foundation token registry listing and advisories' },
 };
 const ORDER = Object.keys(META);
