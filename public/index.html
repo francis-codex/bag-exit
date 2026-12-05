@@ -94,6 +94,10 @@
   .band::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--line2); }
   .b-high::before { background:var(--fg); } .b-extreme { color:var(--hot); } .b-extreme::before { background:var(--hot); }
   .chk { color:var(--faint); font:12px var(--mono); }
+  details.src { margin-top:6px; font:12px var(--mono); color:var(--faint); }
+  details.src summary { cursor:pointer; }
+  details.src ul { margin:4px 0 0; padding-left:16px; }
+  details.src code { font-size:11px; }
   .chk.ok { color:var(--fg); }
   .err { color:var(--hot); }
   button.mini { height:auto; padding:5px 10px; font-size:12px; border-radius:6px; background:var(--s2); color:var(--fg); }
@@ -145,6 +149,7 @@
     <li><b>3. lose less when you sell</b><span>for coins that would drop a lot, get a plan to sell in small pieces over time instead.</span></li>
   </ol>
   <p id="status" aria-live="polite"></p>
+  <div id="srcs"></div>
 
   <div id="out" hidden>
     <div id="headline"></div>
@@ -191,13 +196,21 @@ const short = m => m === 'native' ? 'native SOL' : m.slice(0, 4) + '…' + m.sli
 let rows = [], plans = {}, lastSummary, shareToken = null, scannedAt = 0;
 const dur = s => s >= 86400 ? (s / 86400).toFixed(1) + ' days' : s >= 3600 ? (s / 3600).toFixed(1) + ' h' : Math.round(s / 60) + ' min';
 
+const CG_LINK = '<a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">powered by CoinGecko</a>';
+function srcHtml(list, what) {
+  if (!Array.isArray(list) || !list.length) return '';
+  const n = list.reduce((a, s) => a + s.calls, 0);
+  return `<details class="src"><summary>sources for this ${esc(what)}: ${n} live call${n === 1 ? '' : 's'} · ${CG_LINK}</summary><ul>` +
+    list.map(s => `<li><b>${esc(s.label)}</b> · ${s.calls} call${s.calls === 1 ? '' : 's'}${s.calls ? '' : ' (cached or not needed)'} · ${esc(s.use)}` +
+      (s.endpoints.length ? `<br>${s.endpoints.map(e => `<code>${esc(e)}</code>`).join(' ')}` : '') + '</li>').join('') + '</ul></details>';
+}
 function planHtml(p) {
   if (p.error) return `<span class="chk">${esc(p.error)}</span>`;
   const up = p.upliftUsd > 0 ? `<span class="up">+${usd(p.upliftUsd)} (+${p.upliftPct.toFixed(1)}%)</span>` : 'no gain over selling now';
   return `sell in <b>${p.slices} × ${usd(p.sliceUsd)}</b> every <b>${dur(p.intervalSec)}</b> (each ≤ ${p.sliceImpactPct.toFixed(2)}% impact), done in ${dur(p.totalHours * 3600)}: ` +
     `<b>${usd(p.planUsd)}</b> vs ${usd(p.sellAllUsd)} selling it all now. ${up}` +
     (p.flags.length ? `<small>${p.flags.map(esc).join(' · ')}</small>` : '') + runHtml(p) +
-    `<div class="run"><button data-agent="${esc(p.mint)}">agent dry run</button><button data-agent="${esc(p.mint)}" data-stress="1">stress: pull liquidity</button><span class="chk">real swaps for this wallet, simulated on mainnet, nothing signed</span></div>`;
+    `<div class="run"><button data-agent="${esc(p.mint)}">agent dry run</button><button data-agent="${esc(p.mint)}" data-stress="1">stress: pull liquidity</button><span class="chk">real swaps for this wallet, simulated on mainnet, nothing signed</span></div>` + srcHtml(p.sources, 'plan');
 }
 
 // ---- agent dry run: fixed-rule SELL / WAIT / STOP per slice, each SELL simulated on mainnet ----
@@ -225,7 +238,7 @@ async function agent(mint, stress) {
           lines.push(`<div>#${e.i} <b class="${ACT[e.decision.action]}">${e.decision.action}</b> ${esc(e.decision.reason)} · jupiter ${usd(e.quoteUsd)} vs ours ${usd(e.estimateUsd)}${e.route ? ' via ' + esc(e.route) : ''}${sim}<small> quote ${e.sources.quoteAt.slice(11, 19)}Z</small></div>`);
         } else if (e.type === 'done') {
           lines.push(e.error ? `<div class="err">${esc(e.error)}</div>` :
-            `<div><b>${e.sold} slice${e.sold === 1 ? '' : 's'} sold for ${usd(e.soldUsd)}</b> (selling it all now pays ${usd(e.perSliceSellAllUsd)} per slice's worth).${e.stopped ? ' <b class="err">stopped:</b> ' + esc(e.stopped) : ''}${e.waiting ? ' ' + esc(e.waiting) : ''}<small>${esc(e.note || '')}</small></div>`);
+            `<div><b>${e.sold} slice${e.sold === 1 ? '' : 's'} sold for ${usd(e.soldUsd)}</b> (selling it all now pays ${usd(e.perSliceSellAllUsd)} per slice's worth).${e.stopped ? ' <b class="err">stopped:</b> ' + esc(e.stopped) : ''}${e.waiting ? ' ' + esc(e.waiting) : ''}<small>${esc(e.note || '')}</small>${srcHtml(e.sources, 'agent run')}</div>`);
         }
         show();
       }
@@ -395,7 +408,7 @@ function render(summary) {
 }
 
 async function run(address) {
-  rows = []; plans = {}; lastSummary = undefined; shareToken = null; $('sharewrap').hidden = true; $('rows').innerHTML = ''; $('out').hidden = true;
+  rows = []; plans = {}; lastSummary = undefined; shareToken = null; $('srcs').innerHTML = ''; $('sharewrap').hidden = true; $('rows').innerHTML = ''; $('out').hidden = true;
   $('go').disabled = $('sample').disabled = true;
   $('status').textContent = 'reading wallet…';
   history.replaceState(null, '', '?address=' + encodeURIComponent(address));
@@ -411,7 +424,7 @@ async function run(address) {
         const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
         if (m.type === 'start') { total = m.holdings; if (!total) { $('status').textContent = 'no priced holdings in this wallet.'; } }
         if (m.type === 'row') { rows.push(m.row); $('out').hidden = false; render(); $('status').textContent = `pricing ${rows.length} of ${total}…`; }
-        if (m.type === 'done') { scannedAt = Date.now(); render(m.summary); shareToken = m.share; $('sharewrap').hidden = !m.share; $('status').textContent = `${rows.length} holdings priced in ${((Date.now() - t0) / 1000).toFixed(0)}s.`; }
+        if (m.type === 'done') { scannedAt = Date.now(); $('srcs').innerHTML = srcHtml(m.sources, 'scan'); render(m.summary); shareToken = m.share; $('sharewrap').hidden = !m.share; $('status').textContent = `${rows.length} holdings priced in ${((Date.now() - t0) / 1000).toFixed(0)}s.`; }
         if (m.type === 'error') throw new Error(m.error);
       }
     }

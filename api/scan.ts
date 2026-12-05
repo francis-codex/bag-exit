@@ -3,6 +3,7 @@
 // Output is our computed numbers only (exit value, haircut, grade, risk band). No raw CoinGecko fields.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { signShare } from '../lib/share.ts';
+import { tracked, sourcesNow } from '../lib/sources.ts';
 import { walletBalances, prewarmPrices, tokenRisk, mintInfo, dailyCloses, USDC } from '../vendor/exitvalue/src/index.ts';
 import { exitFor, LIVE_CHECKS } from '../lib/check.ts';
 import { riskBand, type Risk } from '../lib/risk.ts';
@@ -109,7 +110,8 @@ export async function scan(address: string, onRow: (r: Row) => void = () => {}, 
   return { rows, summary: summarize(rows, skipped) };
 }
 
-export default async function handler(req: IncomingMessage, res: ServerResponse) {
+export default (req: IncomingMessage, res: ServerResponse) => tracked(() => handler(req, res));
+async function handler(req: IncomingMessage, res: ServerResponse) {
   const u = new URL(req.url ?? '/', 'http://x');
   const address = (u.searchParams.get('address') ?? '').trim() || SAMPLE_WALLET;
   if (!isAddress(address)) { res.writeHead(400, { 'content-type': 'application/json' }); res.end('{"error":"not a Solana address"}'); return; }
@@ -119,7 +121,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const { rows, summary } = await scan(address, r => line({ type: 'row', row: r }), (n, skipped) => line({ type: 'start', address, holdings: n, skipped }));
     const bags = rows.filter(r => r.method !== 'cash');
     const share = bags.length ? signShare({ m: bags.reduce((a, r) => a + r.markUsd, 0), e: bags.reduce((a, r) => a + r.exitUsd, 0), n: bags.length, t: Date.now() / 1000 }) : null;
-    line({ type: 'done', summary, share });
+    line({ type: 'done', summary, share, sources: sourcesNow() });
   } catch (e) {
     line({ type: 'error', error: String((e as Error).message ?? e).replace(/coingecko \d+.*/, 'wallet lookup failed') });
   }

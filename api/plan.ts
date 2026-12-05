@@ -5,6 +5,7 @@ import { readPool, probeFee, usdPrice, poolFlow24h, mintInfo, USDC } from '../ve
 import { exitFor } from '../lib/check.ts';
 import { buildPlan, virtualPool } from '../lib/plan.ts';
 import { isAddress } from './scan.ts';
+import { tracked, sourcesNow } from '../lib/sources.ts';
 import { dcaParams, type Dca } from '../lib/dca.ts';
 
 export type PlanOut = ReturnType<typeof buildPlan> & {
@@ -45,13 +46,14 @@ async function dcaFor(mint: string, amount: number, markUsd: number, slices: num
   return 'error' in d ? { dca: null, dcaError: d.error } : { dca: d };
 }
 
-export default async function handler(req: IncomingMessage, res: ServerResponse) {
+export default (req: IncomingMessage, res: ServerResponse) => tracked(() => handler(req, res));
+async function handler(req: IncomingMessage, res: ServerResponse) {
   const u = new URL(req.url ?? '/', 'http://x');
   const mint = u.searchParams.get('mint') ?? '';
   const amount = Number(u.searchParams.get('amount'));
   const limit = Number(u.searchParams.get('limit') ?? 2);
   const send = (code: number, o: unknown) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
   if (!isAddress(mint) || !(amount > 0) || !(limit >= 0.1 && limit <= 50)) return send(400, { error: 'need mint, amount > 0 and limit between 0.1 and 50' });
-  try { send(200, await plan(mint, amount, limit)); }
+  try { send(200, { ...(await plan(mint, amount, limit)), sources: sourcesNow() }); }
   catch (err) { send(502, { error: /no route/.test(String(err)) ? 'no route to USDC right now' : 'plan failed' }); }
 }
