@@ -125,6 +125,7 @@
   @media (max-width:900px) { .defs { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   @media (max-width:640px) { .defs { grid-template-columns:1fr; } .hide-sm { display:none; } .top nav { gap:12px; } main { padding:48px 18px 80px; } .top div { padding:0 18px; } form { flex-wrap:wrap; } form input { flex-basis:100%; } #headline { grid-template-columns:1fr; } }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+.agentlog{margin-top:.6rem;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;border-left:2px solid currentColor;padding-left:.6rem;opacity:.95}.agentlog div{margin:.15rem 0}.agentlog small{opacity:.6;margin-left:.4rem}
 </style>
 </head>
 <body>
@@ -195,8 +196,43 @@ function planHtml(p) {
   const up = p.upliftUsd > 0 ? `<span class="up">+${usd(p.upliftUsd)} (+${p.upliftPct.toFixed(1)}%)</span>` : 'no gain over selling now';
   return `sell in <b>${p.slices} × ${usd(p.sliceUsd)}</b> every <b>${dur(p.intervalSec)}</b> (each ≤ ${p.sliceImpactPct.toFixed(2)}% impact), done in ${dur(p.totalHours * 3600)}: ` +
     `<b>${usd(p.planUsd)}</b> vs ${usd(p.sellAllUsd)} selling it all now. ${up}` +
-    (p.flags.length ? `<small>${p.flags.map(esc).join(' · ')}</small>` : '') + runHtml(p);
+    (p.flags.length ? `<small>${p.flags.map(esc).join(' · ')}</small>` : '') + runHtml(p) +
+    `<div class="run"><button data-agent="${esc(p.mint)}">agent dry run</button><button data-agent="${esc(p.mint)}" data-stress="1">stress: pull liquidity</button><span class="chk">real swaps for this wallet, simulated on mainnet, nothing signed</span></div>`;
 }
+
+// ---- agent dry run: fixed-rule SELL / WAIT / STOP per slice, each SELL simulated on mainnet ----
+let agentLog = {};
+const ACT = { SELL: 'up', WAIT: 'chk', STOP: 'err' };
+async function agent(mint, stress) {
+  const r = rows.find(x => x.mint === mint); if (!r) return;
+  const lines = [];
+  const show = () => { agentLog[mint] = `<div class="agentlog">${lines.join('')}</div>`; render(lastSummary); };
+  lines.push('<div class="chk">agent starting: reading the pool, coingecko flow and a live jupiter quote…</div>'); show();
+  try {
+    const res = await fetch(`/api/agent?address=${encodeURIComponent($('addr').value.trim())}&mint=${encodeURIComponent(mint)}&amount=${r.amount}&limit=${encodeURIComponent($('limit').value || 2)}${stress ? '&stress=pull' : ''}`);
+    if (!res.ok) { lines.push(`<div class="err">${esc((await res.json().catch(() => ({}))).error || 'agent failed')}</div>`); return show(); }
+    const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+    lines.length = 0;
+    for (;;) {
+      const { value, done } = await rd.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i; while ((i = buf.indexOf('\n')) >= 0) {
+        const l = buf.slice(0, i); buf = buf.slice(i + 1); if (!l) continue;
+        const e = JSON.parse(l);
+        if (e.type === 'start') lines.push(`<div>plan: ${e.slices} slices of ${usd(e.sliceUsd)}, checking ${e.ticks} now (time between slices compressed)${e.stress ? ', <b>stress: liquidity pulled from slice 3</b>' : ''}</div>`);
+        else if (e.type === 'tick') {
+          const sim = e.sim ? (e.sim.ok ? ` · simulated on mainnet, slot ${e.sim.slot}: <b>${usd(e.sim.usdcOut)}</b> usdc out (${e.sim.outSource}), ${e.sim.units ?? '?'} cu` : ` · simulation failed: ${esc(e.sim.error || '')}`) : '';
+          lines.push(`<div>#${e.i} <b class="${ACT[e.decision.action]}">${e.decision.action}</b> ${esc(e.decision.reason)} · jupiter ${usd(e.quoteUsd)} vs ours ${usd(e.estimateUsd)}${e.route ? ' via ' + esc(e.route) : ''}${sim}<small> quote ${e.sources.quoteAt.slice(11, 19)}Z</small></div>`);
+        } else if (e.type === 'done') {
+          lines.push(e.error ? `<div class="err">${esc(e.error)}</div>` :
+            `<div><b>${e.sold} slice${e.sold === 1 ? '' : 's'} sold for ${usd(e.soldUsd)}</b> (selling it all now pays ${usd(e.perSliceSellAllUsd)} per slice's worth).${e.stopped ? ' <b class="err">stopped:</b> ' + esc(e.stopped) : ''}${e.waiting ? ' ' + esc(e.waiting) : ''}<small>${esc(e.note || '')}</small></div>`);
+        }
+        show();
+      }
+    }
+  } catch { lines.push('<div class="err">agent run failed</div>'); show(); }
+}
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-agent]'); if (!b) return; b.disabled = true; agent(b.dataset.agent, !!b.dataset.stress).finally(() => { b.disabled = false; }); });
 
 // ---- 3b-ii: run the plan as a Jupiter Trigger v2 DCA order. Wallet Standard, no libraries. ----
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
@@ -339,7 +375,7 @@ function render(summary) {
     <td><span class="band b-${r.risk.band}" title="${esc(r.risk.reasons.join('\n') || 'nothing flagged')}">${r.risk.band}</span></td>
     <td>${regCell(r)}</td>
     <td>${r.method === 'local-cp' || r.method === 'routed-quote' ? `<button class="mini" data-plan="${esc(r.mint)}">plan</button>` : ''}</td>
-  </tr>${plans[r.mint] ? `<tr class="planrow"><td colspan="9">${plans[r.mint]}</td></tr>` : ''}`).join('');
+  </tr>${plans[r.mint] ? `<tr class="planrow"><td colspan="9">${plans[r.mint]}${agentLog[r.mint] || ''}</td></tr>` : ''}`).join('');
   const mark = rows.reduce((a, r) => a + r.markUsd, 0), exit = rows.reduce((a, r) => a + r.exitUsd, 0);
   const cut = mark > 0 ? (1 - exit / mark) * 100 : 0;
   $('headline').innerHTML = `<span class="k">sells for, right now</span><span class="exit">${usd(exit)}</span><span class="was"><b>−${cut.toFixed(1)}%</b>marked at <s>${usd(mark)}</s></span><div class="meter"><i style="width:${mark > 0 ? Math.max(1, Math.min(100, exit / mark * 100)).toFixed(1) : 0}%"></i></div>`;

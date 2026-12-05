@@ -23,7 +23,12 @@ all of it. first commit 2 dec 2026, inside the 1-15 dec build window. the exit-v
 1. **scan** `/api/scan?address=` streams one row per holding: mark value, exit value, haircut, price impact, a confidence grade (a-d) and a risk band.
 2. **plan** `/api/plan?mint=&amount=&limit=` splits a bag into slices that each stay under the impact limit, spaces them by how fast the pool refills, and shows the uplift against selling everything now.
 3. **run** the page turns the plan into a jupiter trigger v2 dca order. your wallet signs the deposit and the order. active orders list and cancel from the same page.
-4. **share** a signed card (`/s?t=`) with your paper-vs-real number. bag numbers only, no address, tamper-proof.
+4. **agent** `/api/agent?address=&mint=&amount=&limit=[&stress=pull]` runs the plan as an exit agent, dry. for each slice it reads a live jupiter quote, our engine's estimate and the pool's 24h net buy flow from coingecko, then decides by fixed rules (no model):
+   - **SELL** when impact is within the limit, jupiter and our estimate agree within 3%, and buyers outpace sellers. it then builds the real jupiter swap for the scanned wallet and simulates it on mainnet (`simulateTransaction`, no signature), reporting the usdc the wallet would receive, read from the simulated token balance, plus the slot.
+   - **WAIT** when the slice would push impact past the limit, or sellers outpace buyers.
+   - **STOP** when impact jumps 3x past plan (liquidity pulled), the two prices disagree, the price fell 10% since the plan, or the quote is over 30s old.
+   - "stress: pull liquidity" on the page forces a pull from slice 3, so you can watch it stop. time between slices is compressed; at most 8 slices are checked per run. nothing is signed, nothing moves.
+5. **share** a signed card (`/s?t=`) with your paper-vs-real number. bag numbers only, no address, tamper-proof.
 
 ## how the coingecko api is used
 
