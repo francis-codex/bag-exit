@@ -9,6 +9,7 @@ import { rpc } from '../vendor/exitvalue/src/reserves.ts';
 import { exitFor } from '../lib/check.ts';
 import { plan } from './plan.ts';
 import { isAddress } from './scan.ts';
+import { tracked, sourcesNow } from '../lib/sources.ts';
 import { decide, tokenAmount, type Decision } from '../lib/agent.ts';
 
 const JUP = process.env.JUP_BASE ?? 'https://lite-api.jup.ag/swap/v1';
@@ -39,7 +40,8 @@ export type Tick = {
   sources: { quoteAt: string; pool: string | null; flow: string };
 };
 
-export default async function handler(req: IncomingMessage, res: ServerResponse) {
+export default (req: IncomingMessage, res: ServerResponse) => tracked(() => handler(req, res));
+async function handler(req: IncomingMessage, res: ServerResponse) {
   const u = new URL(req.url ?? '/', 'http://x');
   const address = u.searchParams.get('address') ?? '', mint = u.searchParams.get('mint') ?? '';
   const amount = Number(u.searchParams.get('amount')), limit = Number(u.searchParams.get('limit') ?? 2);
@@ -103,7 +105,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       if (waits >= 2) break;   // two waits in a row: the pool needs real time to refill
       await sleep(GAP_MS);
     }
-    out({ type: 'done', sold, checked: ticks, soldUsd: r2(soldUsd), stopped,
+    out({ type: 'done', sold, checked: ticks, soldUsd: r2(soldUsd), stopped, sources: sourcesNow(),
       waiting: !stopped && sold === 0 ? 'no slice sold: the agent would keep checking every interval' : null,
       sellAllUsd: p.sellAllUsd, perSliceSellAllUsd: r2(p.sellAllUsd / p.slices),
       note: 'dry run: real swap transactions for this wallet, simulated on mainnet, never signed. time between slices compressed.' });
