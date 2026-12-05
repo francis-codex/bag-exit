@@ -286,7 +286,7 @@ async function connect() {
   try { await jup('vault'); } catch { await jup('vault/register'); }
 }
 async function runPlan(mint) {
-  const p = pending[mint], st = $('rs-' + mint), say = t => { if (st) st.textContent = t; };
+  const p = pending[mint], say = t => { const st = $('rs-' + mint); if (st) st.textContent = t; };
   const r = rows.find(x => x.mint === mint);
   if (!p || !r) return;
   let d = p.dca;
@@ -311,7 +311,7 @@ async function runPlan(mint) {
       inputMint: mint, outputMint: USDC, inputAmount: d.inputAmount, orderCount: d.orderCount, intervalSeconds: d.intervalSeconds });
     say(`live ✓ order ${o.id.slice(0, 8)}…`);
     loadOrders();
-  } catch (e) { say(''); if (st) st.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  } catch (e) { const st = $('rs-' + mint); if (st) st.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
 }
 async function loadOrders() {
   try {
