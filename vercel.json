@@ -6,6 +6,7 @@
   "functions": {
     "api/scan.ts": { "maxDuration": 60 },
     "api/plan.ts": { "maxDuration": 30 },
+    "api/agent.ts": { "maxDuration": 60 },
     "api/card.ts": { "maxDuration": 15, "includeFiles": "assets/**" }
   },
   "rewrites": [
