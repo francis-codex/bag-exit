@@ -188,7 +188,7 @@ const $ = id => document.getElementById(id);
 const usd = n => n >= 1000 ? '$' + Math.round(n).toLocaleString('en-US') : '$' + n.toFixed(2);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
 const short = m => m === 'native' ? 'native SOL' : m.slice(0, 4) + '…' + m.slice(-4);
-let rows = [], plans = {}, lastSummary, shareToken = null;
+let rows = [], plans = {}, lastSummary, shareToken = null, scannedAt = 0;
 const dur = s => s >= 86400 ? (s / 86400).toFixed(1) + ' days' : s >= 3600 ? (s / 3600).toFixed(1) + ' h' : Math.round(s / 60) + ' min';
 
 function planHtml(p) {
@@ -286,12 +286,20 @@ async function connect() {
   try { await jup('vault'); } catch { await jup('vault/register'); }
 }
 async function runPlan(mint) {
-  const p = pending[mint], st = $('rs-' + mint), say = t => { if (st) st.textContent = t; };
+  const p = pending[mint], say = t => { const st = $('rs-' + mint); if (st) st.textContent = t; };
   const r = rows.find(x => x.mint === mint);
   if (!p || !r) return;
-  const d = p.dca;
+  let d = p.dca;
   if (!confirm(`sell ${r.amount.toLocaleString('en-US')} ${r.symbol} in ${d.orderCount} rounds of ~${usd(d.roundUsd)}, one every ${dur(d.intervalSeconds)}?\nyou'll sign a sign-in message, then the deposit.`)) return;
   try {
+    say('checking the plan is still fresh…');
+    const limit = Number($('limit').value || 2);
+    const { checkFresh } = await import('/stale.js');
+    const res = await fetch(`/api/plan?mint=${encodeURIComponent(mint)}&amount=${r.amount}&limit=${encodeURIComponent(limit)}`);
+    const fresh = await res.json();
+    const f = checkFresh({ scannedAt, now: Date.now(), oldRoundUsd: d.roundUsd, fresh, limitPct: limit });
+    if (!f.ok) { if (fresh?.dca) { plans[mint] = planHtml(fresh); render(lastSummary); } throw new Error(f.reason); }
+    d = f.dca; pending[mint] = fresh;
     say('connecting wallet…'); await connect();
     if ($('addr').value.trim() !== account.address) throw new Error('connected wallet is not the scanned wallet');
     say('preparing deposit…');
@@ -303,7 +311,7 @@ async function runPlan(mint) {
       inputMint: mint, outputMint: USDC, inputAmount: d.inputAmount, orderCount: d.orderCount, intervalSeconds: d.intervalSeconds });
     say(`live ✓ order ${o.id.slice(0, 8)}…`);
     loadOrders();
-  } catch (e) { say(''); if (st) st.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  } catch (e) { const st = $('rs-' + mint); if (st) st.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
 }
 async function loadOrders() {
   try {
@@ -403,7 +411,7 @@ async function run(address) {
         const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
         if (m.type === 'start') { total = m.holdings; if (!total) { $('status').textContent = 'no priced holdings in this wallet.'; } }
         if (m.type === 'row') { rows.push(m.row); $('out').hidden = false; render(); $('status').textContent = `pricing ${rows.length} of ${total}…`; }
-        if (m.type === 'done') { render(m.summary); shareToken = m.share; $('sharewrap').hidden = !m.share; $('status').textContent = `${rows.length} holdings priced in ${((Date.now() - t0) / 1000).toFixed(0)}s.`; }
+        if (m.type === 'done') { scannedAt = Date.now(); render(m.summary); shareToken = m.share; $('sharewrap').hidden = !m.share; $('status').textContent = `${rows.length} holdings priced in ${((Date.now() - t0) / 1000).toFixed(0)}s.`; }
         if (m.type === 'error') throw new Error(m.error);
       }
     }
