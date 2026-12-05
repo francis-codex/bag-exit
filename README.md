@@ -2,9 +2,11 @@
 
 what your solana bags actually sell for, and a plan to sell them without wrecking the price.
 
+**the guarantee:** every exit price is checked against a live jupiter quote for the same sell, and every order is signed by your own wallet. bag exit never holds funds.
+
 paste a wallet. bag exit prices every long-tail holding at what it would really clear for right now, not the mark. then it builds a sell plan per token (slices under an impact limit, spaced so the pool refills) and runs it from your own wallet as a jupiter dca order. you sign everything. nothing is held.
 
-sample wallet, 2 dec 2026: $25,221 on paper, $17,867 real, -29% if sold all at once. the plan for one bag beat sell-all by +72%.
+sample wallet, 5 dec 2026: $20,122 on paper, $13,808 real, -31% if sold all at once. our estimate sat within 0.06% of jupiter's live quote. the plan for its biggest bag beat sell-all by +80%.
 
 ![home](docs/1-home.png)
 ![scan: paper vs real per holding](docs/2-scan.png)
