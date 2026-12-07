@@ -10,7 +10,11 @@
   "scripts": {
     "dev": "node server.ts",
     "test": "node --test test/*.test.ts",
-    "test:live": "LIVE=1 node --test test/*.test.ts"
+    "test:live": "LIVE=1 node --test test/*.test.ts",
+    "guard:build": "cargo build-sbf --arch v0 --manifest-path programs/exit_guard/Cargo.toml",
+    "guard:test": "npm run guard:build && cargo test -p exit_guard",
+    "guard:fork": "node scripts/fork-run.ts",
+    "guard:devnet": "node scripts/devnet-run.ts"
   },
   "license": "MIT",
   "dependencies": {
@@ -18,6 +22,7 @@
     "satori": "^0.64.3"
   },
   "devDependencies": {
+    "@solana/web3.js": "^1.99.0",
     "typescript": "^7.0.2"
   }
 }
