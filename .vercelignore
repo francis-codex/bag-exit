@@ -1,0 +1,5 @@
+target
+.surfpool
+programs
+tests
+*.so
