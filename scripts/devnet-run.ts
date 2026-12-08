@@ -43,8 +43,12 @@ async function send(ixs: TransactionInstruction[], signers: Keypair[], feePayer 
   tx.sign(signers);
   // skipPreflight so refusals land on chain as failed transactions you can open in the explorer
   const sig = await c.sendRawTransaction(tx.serialize(), { skipPreflight: true });
-  await c.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, 'confirmed');
-  const t = await c.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: 'confirmed' });
+  await c.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, 'confirmed').catch(() => null); // a refused tx is the point, read the result below
+  let t = null;
+  for (let i = 0; i < 10 && !t?.meta; i++) { // public devnet rpc lags and rate-limits, keep asking
+    t = await c.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: 'confirmed' }).catch(() => null);
+    if (!t?.meta) await new Promise(r => setTimeout(r, 1500));
+  }
   const code = t?.meta?.logMessages?.find(l => l.includes('Error Code:'))?.match(/Error Code: (\w+)/)?.[1];
   return { sig, ok: !t?.meta?.err, code: code ?? (t?.meta?.err ? JSON.stringify(t.meta.err) : null) };
 }
@@ -77,13 +81,15 @@ async function main() {
     SystemProgram.createAccount({ fromPubkey: payer.publicKey, newAccountPubkey: outMint.publicKey, lamports: mintRent, space: 82, programId: TOKEN }),
     initMint(mint.publicKey, payer.publicKey), initMint(outMint.publicKey, payer.publicKey),
   ], [payer, mint, outMint]);
-  const setup2 = await send([
-    ...ownerBag.ixs, ...payout.ixs, ...thiefOut.ixs, ...vaultOut.ixs, ...reserve.ixs,
+  // split in two: one tx with five new accounts is over the 1232-byte limit
+  const setup2 = await send([...ownerBag.ixs, ...payout.ixs, ...thiefOut.ixs], [payer, ownerBag.k, payout.k, thiefOut.k]);
+  const setup3 = await send([
+    ...vaultOut.ixs, ...reserve.ixs,
     mintTo(mint.publicKey, ownerBag.k.publicKey, payer.publicKey, 1_000n),
     mintTo(outMint.publicKey, vaultOut.k.publicKey, payer.publicKey, 10_000n),
     mintTo(mint.publicKey, reserve.k.publicKey, payer.publicKey, 50_000n),
-  ], [payer, ownerBag.k, payout.k, thiefOut.k, vaultOut.k, reserve.k]);
-  if (!setup.ok || !setup2.ok) throw new Error(`setup failed ${link(setup.sig)} ${link(setup2.sig)}`);
+  ], [payer, vaultOut.k, reserve.k]);
+  if (!setup.ok || !setup2.ok || !setup3.ok) throw new Error(`setup failed ${link(setup.sig)} ${link(setup2.sig)} ${link(setup3.sig)}`);
 
   // owner opens the vault: agent may sell 100 per slice, 250 total, at >= 0.5 out per 1 in, payout fixed to owner
   const limits = Buffer.concat([agent.publicKey.toBuffer(), TOKEN.toBuffer(), reserve.k.publicKey.toBuffer(), u64(100n), u64(250n), u64(500_000_000n), u64(1_000n)]);

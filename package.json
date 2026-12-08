@@ -11,7 +11,7 @@
     "dev": "node server.ts",
     "test": "node --test test/*.test.ts",
     "test:live": "LIVE=1 node --test test/*.test.ts",
-    "guard:build": "cargo build-sbf --arch v0 --manifest-path programs/exit_guard/Cargo.toml",
+    "guard:build": "cargo build-sbf --arch v3 --manifest-path programs/exit_guard/Cargo.toml",
     "guard:test": "npm run guard:build && cargo test -p exit_guard",
     "guard:fork": "node scripts/fork-run.ts",
     "guard:devnet": "node scripts/devnet-run.ts"
