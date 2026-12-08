@@ -1,0 +1,10 @@
+fork: http://127.0.0.1:8899  slot 478595235
+exit_guard written to the fork at Gvisxfu8gQ55WL3av9zKC4pC2D59whjz49Zz94J9hACi (230928 bytes)
+BONK price 1.930e-6 USDC, slice 259027094235 raw (~$5), floor 17372e-9 USDC/raw
+reserve B4kvik9yEXTJ1UScDUqTxfvhnHUkfChv5pF6zNSyEraQ holds 497297845764029 raw BONK, minimum set to half
+vault 36XGjwR8wdEjx9jAgTYZKsHxe8YKEeiZzyFXeZGwqauf opened, 1036108376940 raw BONK deposited, caps: 259027094235/slice, 777081282705 total  (5bB8CSaJkubSC7q2LHHhmnFFeDVvKTAWqLCpkneMb9fqbBU2cbwEfC85eKJUzRm4HG34JUXem6hRCoJ843PNxvDm)
+slice 1: SOLD 259027094235 raw BONK -> 4.9975 USDC to owner (min 4.9475)  4tetLQ8PYbWWovfMfTyN5YqYYKFSs6jCp6jeb2qahDpMiv8sz2L3u942zCd6pnHnpgAa9vxwtm6MFn2UvGEvz6SD
+slice 2: SOLD 259027094235 raw BONK -> 4.9923 USDC to owner (min 4.9475)  65fuB6q9SMU5bNQx3ffKD7B1APBir1PmoNYgzJdcHawCTNDGkX9TzuCZA1gBSf3qQ5UzUBY9nvUWxc1EUYP2ay55
+slice 3: SOLD 259027094235 raw BONK -> 4.9871 USDC to owner (min 4.9475)  2bwcKbRptVBHqSyfSBjEk34EiBvzwRY75q8a9te4SXpdckE7RMaYgpRpJW1ED34nDnjWafDVNX1qGmDYvnJgJovK
+slice 4: REFUSED ON CHAIN  Program log: AnchorError thrown in programs/exit_guard/src/lib.rs:79. Error Code: TotalCapHit. Error Number: 6003. Error Message: this slice would pass max_total.
+owner payout 5sXqSepYQpFk92z6B42wUWVGbfVEePHCPx7USTPz8xRw: 14.9770 USDC · vault still holds 259027094235 raw BONK, owner can withdraw any time
