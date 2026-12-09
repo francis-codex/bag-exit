@@ -20,6 +20,8 @@ sample wallet, 5 dec 2026: $20,122 on paper, $13,808 real, -31% if sold all at o
 
 [bag-exit.seedlesslabs.xyz](https://bag-exit.seedlesslabs.xyz), tap "try a sample wallet", no wallet or key needed to look.
 
+demo video (90s): [bag-exit.seedlesslabs.xyz/demo.mp4](https://bag-exit.seedlesslabs.xyz/demo.mp4)
+
 ## what is new (long tail hackathon)
 
 all of it. first commit 2 dec 2026, inside the 1-15 dec build window. the scan, exit-value math, sell planner, exit agent, share cards and the `exit_guard` program were all written in the window.
