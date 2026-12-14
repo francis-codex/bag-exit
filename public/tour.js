@@ -1,10 +1,14 @@
-/* site tour: runs on every page load, one card per key part of the page. skip closes it, next moves on, [data-tour] links replay it */
+/* site tour: once per visit (a refresh does not replay it, a new tab or day does), skipped on shared links. skip closes it, next moves on, [data-tour] links replay it */
 (function () {
+  var SKIP_AUTO = function () { return new URLSearchParams(location.search).has('address'); };
   var STEPS = [
     { el: '.top .brand', t: 'welcome to bag exit',
       b: "your wallet shows a price for every coin. bag exit shows what you'd really get if you sold today. free, read-only, nothing to sign." },
     { el: '#f', t: 'scan any wallet',
-      b: "paste a solana address and hit scan, or try the sample wallet. you don't connect a wallet to look." },
+      b: "paste a solana address and hit scan. you don't connect a wallet to look. or let us run a real sample wallet now, it takes about 30 seconds.",
+      act: { label: 'run the sample for me', busy: 'scanning the sample wallet…',
+        run: function () { document.getElementById('sample').click(); },
+        done: function () { return !document.getElementById('out').hidden; } } },
     { el: ['#out', '.plain li:nth-child(2)'], pre: 'after you scan', t: 'your real number',
       b: "each coin shows its paper value next to what you'd actually get selling now. red means you'd lose 20% or more. share your exit card from here." },
     { el: ['#limitwrap', '.plain li:nth-child(3)'], t: 'lose less when you sell',
@@ -28,9 +32,10 @@
     '.tr-btns{display:flex;gap:8px}' +
     '.tr-back{background:none;border:1px solid var(--line2);color:var(--fg);padding:7px 12px}' +
     '.tr-next{background:var(--fg);border:1px solid var(--fg);color:var(--bg);padding:7px 14px}' +
+    '.tr-act{display:block;width:100%;margin-top:14px;background:var(--hot);border:1px solid var(--hot);color:#fff;padding:9px 14px}.tr-act:disabled{opacity:.7;cursor:progress}' +
     '.tr-card button:focus-visible{outline:2px solid var(--hot);outline-offset:2px}';
 
-  var root, spot, card, i = 0, open = false, raf = 0, lastFocus, styled = false;
+  var root, spot, card, i = 0, open = false, raf = 0, poll = 0, lastFocus, styled = false;
 
   function shown(el) {
     if (!el || el.closest('[hidden]')) return false;
@@ -56,6 +61,7 @@
       '<div class="tr-card" role="dialog" aria-modal="true" aria-labelledby="tr-t" aria-describedby="tr-b">' +
       '<div class="tr-top"><span class="tr-n"></span></div>' +
       '<p class="tr-pre" hidden></p><h3 class="tr-t" id="tr-t"></h3><p class="tr-b" id="tr-b"></p>' +
+      '<button type="button" class="tr-act" hidden></button>' +
       '<div class="tr-foot"><div class="tr-dots">' + STEPS.map(function () { return '<i></i>'; }).join('') + '</div>' +
       '<div class="tr-btns"><button type="button" class="tr-skip">skip</button><button type="button" class="tr-back">back</button><button type="button" class="tr-next">next</button></div></div>' +
       '</div>';
@@ -77,6 +83,12 @@
     root.querySelector('.tr-t').textContent = s.t;
     root.querySelector('.tr-b').innerHTML = esc(s.b);
     root.querySelector('.tr-back').hidden = i === 0;
+    var act = root.querySelector('.tr-act');
+    clearInterval(poll);
+    act.hidden = !(s.act && !(s.act.done && s.act.done()));
+    act.disabled = false;
+    act.textContent = s.act ? s.act.label : '';
+    act.onclick = s.act ? function () { runAct(s.act); } : null;
     var nx = root.querySelector('.tr-next');
     nx.textContent = last ? 'done' : 'next';
     [].forEach.call(root.querySelectorAll('.tr-dots i'), function (d, k) { d.className = k === i ? 'on' : ''; });
@@ -86,6 +98,18 @@
       window.scrollTo({ top: Math.max(0, scrollY + r.top - top), behavior: reduce ? 'auto' : 'smooth' });
     }
     nx.focus({ preventScroll: true });
+  }
+
+  function runAct(a) {
+    var act = root.querySelector('.tr-act'), at = i, t0 = Date.now();
+    a.run();
+    act.disabled = true;
+    act.textContent = a.busy || 'working…';
+    poll = setInterval(function () {
+      if (!open || i !== at) return clearInterval(poll);
+      if (a.done()) { clearInterval(poll); setTimeout(function () { if (open && i === at) go(i + 1); }, 600); }
+      else if (Date.now() - t0 > 120000) { clearInterval(poll); act.disabled = false; act.textContent = a.label; }
+    }, 500);
   }
 
   function place() {
@@ -143,6 +167,7 @@
     if (!open) return;
     open = false;
     cancelAnimationFrame(raf);
+    clearInterval(poll);
     document.removeEventListener('keydown', key, true);
     root.remove();
     if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
@@ -152,6 +177,11 @@
   [].forEach.call(document.querySelectorAll('[data-tour]'), function (a) {
     a.addEventListener('click', function (e) { e.preventDefault(); start(); });
   });
-  var kick = function () { setTimeout(start, 900); };
-  document.readyState === 'complete' ? kick() : addEventListener('load', kick);
+  var today = new Date().toDateString(), shown = null;
+  try { shown = sessionStorage.getItem('tour-shown'); } catch (e) {}
+  if (shown !== today && !(typeof SKIP_AUTO === 'function' && SKIP_AUTO())) {
+    try { sessionStorage.setItem('tour-shown', today); } catch (e) {}
+    var kick = function () { setTimeout(start, 900); };
+    document.readyState === 'complete' ? kick() : addEventListener('load', kick);
+  }
 })();
