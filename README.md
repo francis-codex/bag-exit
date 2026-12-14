@@ -6,7 +6,7 @@ what your solana bags actually sell for, and a plan to sell them without wreckin
 
 **built on coingecko onchain data:** coingecko gives us the wallet's holdings, every pool for each token, the 24h trades that set how fast a pool refills, and the daily prices behind the risk band. we add the exit math, the sell plan and the onchain guard on top.
 
-**the guarantee:** every exit price is checked against a live jupiter quote for the same sell, every order is signed by your own wallet, and an onchain program (`exit_guard`) refuses any slice that breaks your caps. bag exit never holds funds.
+**the guarantee:** every exit price is checked against a live jupiter quote for the same sell, every order is signed by your own wallet, and bag exit never holds funds. the next layer is built and tested: an onchain program (`exit_guard`) that refuses any slice that breaks your caps, running on devnet and a mainnet fork today. the live dca order on the page does not route through it yet.
 
 paste a wallet. bag exit prices every long-tail holding at what it would really clear for right now, not the mark. then it builds a sell plan per token (slices under an impact limit, spaced so the pool refills) and runs it from your own wallet as a jupiter dca order. you sign everything. nothing is held.
 
@@ -36,7 +36,7 @@ all of it. first commit 2 dec 2026, inside the 1-15 dec build window. the scan, 
    - **WAIT** when the slice would push impact past the limit, or sellers outpace buyers.
    - **STOP** when impact jumps 3x past plan (liquidity pulled), the two prices disagree, the price fell 10% since the plan, or the quote is over 30s old.
    - "stress: pull liquidity" on the page forces a pull from slice 3, so you can watch it stop. time between slices is compressed; at most 8 slices are checked per run. nothing is signed, nothing moves.
-5. **guard** `programs/exit_guard`, an anchor program. you deposit a bag into a vault only you control and give an agent narrow rights: max per slice, max in total, a price floor, and proceeds locked to your own payout account. every slice is a real swap the vault signs, and the program checks the result after the swap. on devnet it refused all 9 bad calls (stranger, wrong payout, slice over cap, under the floor, route pays short, vault tampering, total cap) with explorer links in [docs/exit-guard-devnet.md](docs/exit-guard-devnet.md). on a mainnet copy (surfpool) it sold 3 slices through a real jupiter route and refused the 4th.
+5. **guard** `programs/exit_guard`, an anchor program. you deposit a bag into a vault only you control and give an agent narrow rights: max per slice, max in total, a price floor, and proceeds locked to your own payout account. every slice is a real swap the vault signs, and the program checks the result after the swap. on devnet it refused all 9 bad calls (stranger, wrong payout, slice over cap, under the floor, route pays short, vault tampering, total cap) with explorer links in [docs/exit-guard-devnet.md](docs/exit-guard-devnet.md). on a mainnet copy (surfpool) it sold 3 slices through a real jupiter route and refused the 4th. it is not wired into the page's dca order yet; that order is a plain jupiter trigger order your wallet signs.
 6. **share** a signed card (`/s?t=`) with your paper-vs-real number. bag numbers only, no address, tamper-proof.
 
 ## how the coingecko api is used
