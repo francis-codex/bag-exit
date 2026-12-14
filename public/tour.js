@@ -178,10 +178,8 @@
   [].forEach.call(document.querySelectorAll('[data-tour]'), function (a) {
     a.addEventListener('click', function (e) { e.preventDefault(); start(); });
   });
-  var today = new Date().toDateString(), lastDay = null;
-  try { lastDay = sessionStorage.getItem('tour-shown'); } catch (e) {}
-  if (lastDay !== today && !(typeof SKIP_AUTO === 'function' && SKIP_AUTO())) {
-    try { sessionStorage.setItem('tour-shown', today); } catch (e) {}
+  // runs on every page load, reloads included; shared ?address= links skip it
+  if (!(typeof SKIP_AUTO === 'function' && SKIP_AUTO())) {
     var kick = function () { setTimeout(start, 900); };
     document.readyState === 'complete' ? kick() : addEventListener('load', kick);
   }
