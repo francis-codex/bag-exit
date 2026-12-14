@@ -1,7 +1,5 @@
-/* first-visit tour: one card per part of the page. replay with any [data-tour] link or window.startTour() */
+/* site tour: runs on every page load, one card per part of the page. skip closes it, next moves on, [data-tour] links replay it */
 (function () {
-  var KEY = 'bag-exit-tour-v1';
-  var SKIP_AUTO = function () { return new URLSearchParams(location.search).has('address'); };
   var STEPS = [
     { el: '.top .brand', t: 'welcome to bag exit',
       b: "your wallet shows a price for every coin. bag exit shows what you'd really get if you sold today. free, read-only, nothing to sign. here's a quick run through." },
@@ -30,7 +28,7 @@
     '.tr-card{position:fixed;width:min(360px,calc(100vw - 32px));box-sizing:border-box;background:var(--panel,var(--bg));color:var(--fg);border:1px solid var(--line2);border-radius:14px;padding:18px 20px 16px;box-shadow:0 18px 48px rgba(0,0,0,.28);transition:top .25s var(--ease,ease),left .25s var(--ease,ease)}' +
     '.tr-top{display:flex;justify-content:space-between;align-items:center;font:500 11px var(--mono,ui-monospace,monospace);color:var(--faint);letter-spacing:.04em;text-transform:none}' +
     '.tr-card button{font:500 13px var(--sans,system-ui,sans-serif);cursor:pointer;border-radius:8px;text-transform:none;letter-spacing:0}' +
-    '.tr-skip{background:none;border:0;color:var(--dim);padding:4px 0}.tr-skip:hover{color:var(--fg)}' +
+    '.tr-skip{background:none;border:0;color:var(--dim);padding:7px 6px}.tr-skip:hover{color:var(--fg)}' +
     '.tr-pre{margin:12px 0 0;font:500 11px var(--mono,ui-monospace,monospace);color:var(--hot)}' +
     '.tr-t{margin:10px 0 6px;font:600 17px/1.3 var(--sans,system-ui,sans-serif);letter-spacing:-.02em;color:var(--fg);text-transform:none}' +
     '.tr-pre+.tr-t{margin-top:4px}' +
@@ -57,8 +55,6 @@
     }
     return { e: null, fb: true };
   }
-  function seen() { try { return !!localStorage.getItem(KEY); } catch (e) { return true; } }
-  function mark() { try { localStorage.setItem(KEY, '1'); } catch (e) {} }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
   function build() {
@@ -68,10 +64,10 @@
     root.innerHTML =
       '<div class="tr-spot"></div>' +
       '<div class="tr-card" role="dialog" aria-modal="true" aria-labelledby="tr-t" aria-describedby="tr-b">' +
-      '<div class="tr-top"><span class="tr-n"></span><button type="button" class="tr-skip">skip tour</button></div>' +
+      '<div class="tr-top"><span class="tr-n"></span></div>' +
       '<p class="tr-pre" hidden></p><h3 class="tr-t" id="tr-t"></h3><p class="tr-b" id="tr-b"></p>' +
       '<div class="tr-foot"><div class="tr-dots">' + STEPS.map(function () { return '<i></i>'; }).join('') + '</div>' +
-      '<div class="tr-btns"><button type="button" class="tr-back">back</button><button type="button" class="tr-next">next</button></div></div>' +
+      '<div class="tr-btns"><button type="button" class="tr-skip">skip</button><button type="button" class="tr-back">back</button><button type="button" class="tr-next">next</button></div></div>' +
       '</div>';
     document.body.appendChild(root);
     spot = root.querySelector('.tr-spot');
@@ -156,7 +152,6 @@
   function finish() {
     if (!open) return;
     open = false;
-    mark();
     cancelAnimationFrame(raf);
     document.removeEventListener('keydown', key, true);
     root.remove();
@@ -167,8 +162,6 @@
   [].forEach.call(document.querySelectorAll('[data-tour]'), function (a) {
     a.addEventListener('click', function (e) { e.preventDefault(); start(); });
   });
-  if (!seen() && !(typeof SKIP_AUTO === 'function' && SKIP_AUTO())) {
-    var kick = function () { setTimeout(function () { if (!seen()) start(); }, 900); };
-    document.readyState === 'complete' ? kick() : addEventListener('load', kick);
-  }
+  var kick = function () { setTimeout(start, 900); };
+  document.readyState === 'complete' ? kick() : addEventListener('load', kick);
 })();
