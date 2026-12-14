@@ -33,6 +33,7 @@
     '.tr-back{background:none;border:1px solid var(--line2);color:var(--fg);padding:7px 12px}' +
     '.tr-next{background:var(--fg);border:1px solid var(--fg);color:var(--bg);padding:7px 14px}' +
     '.tr-act{display:block;width:100%;margin-top:14px;background:var(--hot);border:1px solid var(--hot);color:#fff;padding:9px 14px}.tr-act:disabled{opacity:.7;cursor:progress}' +
+    '.tr-card [hidden]{display:none}' +
     '.tr-card button:focus-visible{outline:2px solid var(--hot);outline-offset:2px}';
 
   var root, spot, card, i = 0, open = false, raf = 0, poll = 0, lastFocus, styled = false;
@@ -177,9 +178,9 @@
   [].forEach.call(document.querySelectorAll('[data-tour]'), function (a) {
     a.addEventListener('click', function (e) { e.preventDefault(); start(); });
   });
-  var today = new Date().toDateString(), shown = null;
-  try { shown = sessionStorage.getItem('tour-shown'); } catch (e) {}
-  if (shown !== today && !(typeof SKIP_AUTO === 'function' && SKIP_AUTO())) {
+  var today = new Date().toDateString(), lastDay = null;
+  try { lastDay = sessionStorage.getItem('tour-shown'); } catch (e) {}
+  if (lastDay !== today && !(typeof SKIP_AUTO === 'function' && SKIP_AUTO())) {
     try { sessionStorage.setItem('tour-shown', today); } catch (e) {}
     var kick = function () { setTimeout(start, 900); };
     document.readyState === 'complete' ? kick() : addEventListener('load', kick);
