@@ -1,24 +1,14 @@
-/* site tour: runs on every page load, one card per part of the page. skip closes it, next moves on, [data-tour] links replay it */
+/* site tour: runs on every page load, one card per key part of the page. skip closes it, next moves on, [data-tour] links replay it */
 (function () {
   var STEPS = [
     { el: '.top .brand', t: 'welcome to bag exit',
-      b: "your wallet shows a price for every coin. bag exit shows what you'd really get if you sold today. free, read-only, nothing to sign. here's a quick run through." },
-    { el: ['#f', 'main'], t: 'paste a wallet',
-      b: "drop any solana address in here and hit scan. yours or anyone's. you don't connect a wallet to look." },
-    { el: '#sample', t: 'no wallet handy?',
-      b: 'try a sample wallet to see a full scan, start to finish, in about 30 seconds.' },
-    { el: ['#headline', '#f'], pre: 'shows up after you scan', t: 'the real number',
-      b: "the top line puts your paper value next to your exit value: the usdc you'd actually get selling everything now, and how much you'd lose doing it." },
-    { el: ['#out .card', '#f'], pre: 'shows up after you scan', t: 'coin by coin',
-      b: "every coin with its mark value, exit value and haircut. red means you'd lose 20% or more selling in one go. the grade (a to d) says how far to trust the number, and registry shows if the solana foundation lists the coin." },
-    { el: ['#limitwrap', '#f'], pre: 'shows up after you scan', t: 'sell in slices',
-      b: 'tap plan on a coin to split the sale into small slices. set how far each slice is allowed to move the price here. run plan sets up a jupiter dca from your own wallet: you sign, cancel any time.' },
-    { el: ['#sharewrap', '#f'], pre: 'shows up after you scan', t: 'share your exit card',
-      b: 'get a link with an image of your exit card and post it on x. the card shows your bags, not your cash.' },
-    { el: ['#orders', '#f'], pre: 'shows up when a wallet has live plans', t: 'your active sell plans',
-      b: 'any jupiter dca orders running from this wallet show here, each with a cancel button.' },
-    { el: '#how', t: 'how to read your scan',
-      b: "every term on the page, explained. light or dark mode sits top right, the source code is in the footer, and 'tour' up top plays this again." }
+      b: "your wallet shows a price for every coin. bag exit shows what you'd really get if you sold today. free, read-only, nothing to sign." },
+    { el: '#f', t: 'scan any wallet',
+      b: "paste a solana address and hit scan, or try the sample wallet. you don't connect a wallet to look." },
+    { el: ['#out', '.plain li:nth-child(2)'], pre: 'after you scan', t: 'your real number',
+      b: "each coin shows its paper value next to what you'd actually get selling now. red means you'd lose 20% or more. share your exit card from here." },
+    { el: ['#limitwrap', '.plain li:nth-child(3)'], t: 'lose less when you sell',
+      b: 'tap plan on a coin to split the sale into small slices, then run it as a jupiter dca from your own wallet. you sign, cancel any time.' }
   ];
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var css =
